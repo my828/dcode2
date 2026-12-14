@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import Timer from "./Timer";
 
 export default function Nav({ sessionId }: { sessionId: string }) {
   const [copied, setCopied] = useState(false);
@@ -19,14 +20,17 @@ export default function Nav({ sessionId }: { sessionId: string }) {
       <Link to="/" className="nav-brand">
         DCode
       </Link>
-      <button
-        type="button"
-        className="button button-small nav-copy"
-        onClick={copyLink}
-        title={`Session ${sessionId}`}
-      >
-        {copied ? "Copied" : "Copy link"}
-      </button>
+      <div className="nav-actions">
+        <Timer sessionId={sessionId} />
+        <button
+          type="button"
+          className="button button-small"
+          onClick={copyLink}
+          title={`Session ${sessionId}`}
+        >
+          {copied ? "Copied" : "Copy link"}
+        </button>
+      </div>
     </nav>
   );
 }
