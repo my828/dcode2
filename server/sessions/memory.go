@@ -38,6 +38,16 @@ func (s *MemoryStore) live(id ID) (memoryEntry, bool) {
 	return e, true
 }
 
+func (s *MemoryStore) Add(_ context.Context, id ID, state *State) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.live(id); ok {
+		return ErrExists
+	}
+	s.entries[id] = memoryEntry{state: *state, expires: s.now().Add(s.ttl)}
+	return nil
+}
+
 func (s *MemoryStore) Save(_ context.Context, id ID, state *State) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

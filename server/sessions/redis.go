@@ -24,6 +24,23 @@ func NewRedisStore(client *redis.Client, ttl time.Duration) *RedisStore {
 
 func redisKey(id ID) string { return "sid:" + string(id) }
 
+func (s *RedisStore) Add(ctx context.Context, id ID, state *State) error {
+	b, err := json.Marshal(state)
+	if err != nil {
+		return fmt.Errorf("encoding session %s: %w", id, err)
+	}
+	// SET NX writes only if the key doesn't exist, so a new session can
+	// never replace one that is already using the same ID.
+	ok, err := s.client.SetNX(ctx, redisKey(id), b, s.ttl).Result()
+	if err != nil {
+		return fmt.Errorf("adding session %s: %w", id, err)
+	}
+	if !ok {
+		return ErrExists
+	}
+	return nil
+}
+
 func (s *RedisStore) Save(ctx context.Context, id ID, state *State) error {
 	b, err := json.Marshal(state)
 	if err != nil {

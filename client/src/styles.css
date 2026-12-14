@@ -97,18 +97,39 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  width: min(100%, 26rem);
+  width: min(100%, 40rem);
 }
 .start-join label {
   font-size: 0.875rem;
   color: var(--muted);
 }
+/* Three columns with equal outer ones, so the input sits in the center and
+   the Join button hangs off to its right. */
 .start-join-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 22rem) 1fr;
   gap: 0.5rem;
 }
+.start-join-row input {
+  grid-column: 2;
+}
+.start-join-row .button {
+  justify-self: start;
+}
+/* Too narrow for side columns: the input fills the row, Join goes below. */
+@media (max-width: 560px) {
+  .start-join-row {
+    grid-template-columns: 1fr;
+  }
+  .start-join-row input {
+    grid-column: 1;
+  }
+  .start-join-row .button {
+    justify-self: center;
+  }
+}
 .start-join input {
-  flex: 1;
+  min-width: 0;
   font: inherit;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--border);
@@ -142,17 +163,19 @@ a:focus-visible {
   color: var(--text);
   text-decoration: none;
 }
-.nav-session {
+.nav-copy {
   margin-left: auto;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 0.8125rem;
-  color: var(--muted);
 }
 .session-panes {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr auto 1fr;
+}
+/* Keep text from being selected while the divider is dragged. */
+.session-panes.dragging {
+  cursor: col-resize;
+  user-select: none;
 }
 .pane {
   display: flex;
@@ -160,19 +183,8 @@ a:focus-visible {
   min-width: 0;
   min-height: 0;
 }
-.pane + .pane {
-  border-left: 1px solid var(--border);
-}
-.pane-header {
-  padding: 0.375rem 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  border-bottom: 1px solid var(--border);
-}
 .pane-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   background: var(--surface);
@@ -182,10 +194,70 @@ a:focus-visible {
   color: var(--code-text);
 }
 .pane-placeholder {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--muted);
+}
+
+/* The bar between the panes; drag it or use the arrow keys. */
+.divider {
+  width: 6px;
+  cursor: col-resize;
+  background: var(--border);
+  touch-action: none;
+}
+.divider:hover,
+.divider:focus-visible,
+.dragging .divider {
+  background: var(--accent);
+  outline: none;
+}
+
+/* Excalidraw and CodeMirror each fill their pane. */
+.whiteboard {
+  position: absolute;
+  inset: 0;
+}
+.code-editor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.code-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid #2e2f33;
+}
+.code-language {
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #3a3b40;
+  border-radius: 6px;
+  background: #2a2b2f;
+  color: var(--code-text);
+}
+.code-mirror {
+  flex: 1;
+  min-height: 0;
+  font-size: 0.9rem;
+}
+.code-mirror .cm-editor {
+  height: 100%;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* Stack the panes on narrow screens. */
@@ -195,11 +267,14 @@ a:focus-visible {
     min-height: 100vh;
   }
   .session-panes {
-    grid-template-columns: 1fr;
+    /* Overrides the divider's inline column sizes. */
+    grid-template-columns: 1fr !important;
     grid-auto-rows: minmax(60vh, auto);
   }
+  .divider {
+    display: none;
+  }
   .pane + .pane {
-    border-left: none;
     border-top: 1px solid var(--border);
   }
 }

@@ -19,10 +19,12 @@ export default function Nav({ sessionId }: { sessionId: string }) {
       <Link to="/" className="nav-brand">
         DCode
       </Link>
-      <span className="nav-session" title="Session ID">
-        {sessionId}
-      </span>
-      <button type="button" className="button button-small" onClick={copyLink}>
+      <button
+        type="button"
+        className="button button-small nav-copy"
+        onClick={copyLink}
+        title={`Session ${sessionId}`}
+      >
         {copied ? "Copied" : "Copy link"}
       </button>
     </nav>
