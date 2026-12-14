@@ -28,10 +28,40 @@ func TestNewID(t *testing.T) {
 }
 
 func TestIDValid(t *testing.T) {
-	for _, id := range []ID{"", "abc", "not a valid id!!!!!!!!", "AAAAAAAAAAAAAAAAAAAAAAAA"} {
+	for _, id := range []ID{"aB3xZ9", "AAAAAA", "000000"} {
+		if !id.Valid() {
+			t.Errorf("ID(%q).Valid() = false, want true", id)
+		}
+	}
+	for _, id := range []ID{"", "abc", "abcdefg", "abc-12", "abc_12", "abc 12", "ab\u00e912"} {
 		if id.Valid() {
 			t.Errorf("ID(%q).Valid() = true, want false", id)
 		}
+	}
+}
+
+func TestCreateSkipsUsedID(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryStore(DefaultTTL)
+	taken := &State{ID: "Taken1"}
+	if err := store.Add(ctx, taken.ID, taken); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Add(ctx, taken.ID, taken); !errors.Is(err, ErrExists) {
+		t.Fatalf("Add(used id) error = %v, want ErrExists", err)
+	}
+
+	ids := []ID{"Taken1", "Fresh1"}
+	next := func() (ID, error) { id := ids[0]; ids = ids[1:]; return id, nil }
+	state, err := create(ctx, store, next)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if state.ID != "Fresh1" {
+		t.Errorf("create used %q, want Fresh1", state.ID)
+	}
+	if got, _ := store.Get(ctx, "Taken1"); got == nil || !got.CreatedAt.IsZero() {
+		t.Errorf("the existing session was overwritten: %+v", got)
 	}
 }
 
@@ -49,6 +79,9 @@ func testStore(t *testing.T, store Store) {
 	}
 	if got.ID != state.ID || !got.CreatedAt.Equal(state.CreatedAt) {
 		t.Errorf("Get = %+v, want %+v", got, state)
+	}
+	if err := store.Add(ctx, state.ID, state); !errors.Is(err, ErrExists) {
+		t.Errorf("Add(existing) error = %v, want ErrExists", err)
 	}
 	if err := store.Extend(ctx, state.ID); err != nil {
 		t.Errorf("Extend: %v", err)
