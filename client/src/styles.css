@@ -151,6 +151,7 @@ a:focus-visible {
 }
 .nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
   padding: 0.5rem 1rem;
@@ -163,8 +164,38 @@ a:focus-visible {
   color: var(--text);
   text-decoration: none;
 }
-.nav-copy {
+.nav-actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Timer */
+.timer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.timer-preset {
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+.timer-time {
+  min-width: 5.5rem;
+  text-align: center;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+}
+.timer-done .timer-time {
+  color: var(--danger);
+  font-weight: 600;
 }
 .session-panes {
   flex: 1;
