@@ -47,14 +47,17 @@ function isLanguage(value: string | null): value is Language {
   return value !== null && value in LANGUAGES;
 }
 
+// Each language keeps its own code, saved under "code:<language>".
+function loadCode(sessionId: string, language: Language): string {
+  return load(sessionId, `code:${language}`) ?? STARTER_CODE[language];
+}
+
 export default function CodeEditor({ sessionId }: { sessionId: string }) {
   const [language, setLanguage] = useState<Language>(() => {
     const saved = load(sessionId, "language");
     return isLanguage(saved) ? saved : "python";
   });
-  const [code, setCode] = useState(
-    () => load(sessionId, "code") ?? STARTER_CODE[language],
-  );
+  const [code, setCode] = useState(() => loadCode(sessionId, language));
 
   const [output, setOutput] = useState<OutputLine[]>([]);
   const [status, setStatus] = useState("");
@@ -107,19 +110,19 @@ export default function CodeEditor({ sessionId }: { sessionId: string }) {
     [language],
   );
 
+  // Switching languages shows that language's own code; the code being left
+  // is already saved by changeCode.
   function changeLanguage(next: Language) {
     setLanguage(next);
     save(sessionId, "language", next);
-    // Swap in the other language's example only if the starter code is untouched.
-    if (code === STARTER_CODE[language]) {
-      setCode(STARTER_CODE[next]);
-      save(sessionId, "code", STARTER_CODE[next]);
-    }
+    setCode(loadCode(sessionId, next));
+    setOutput([]);
+    setStatus("");
   }
 
   function changeCode(value: string) {
     setCode(value);
-    save(sessionId, "code", value);
+    save(sessionId, `code:${language}`, value);
   }
 
   return (
