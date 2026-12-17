@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Timer from "./Timer";
+import type { Session } from "../sync/useSession";
 
-export default function Nav({ sessionId }: { sessionId: string }) {
+export default function Nav({ sessionId, session }: { sessionId: string; session: Session }) {
   const [copied, setCopied] = useState(false);
 
   async function copyLink() {
@@ -21,7 +22,16 @@ export default function Nav({ sessionId }: { sessionId: string }) {
         DCode
       </Link>
       <div className="nav-actions">
-        <Timer sessionId={sessionId} />
+        {session.status === "open" ? (
+          <span className="nav-presence" title="People in this session">
+            {session.peers === 1 ? "Just you" : `${session.peers} here`}
+          </span>
+        ) : (
+          <span className="nav-presence nav-offline" role="status">
+            {session.status === "connecting" ? "Connecting…" : "Reconnecting…"}
+          </span>
+        )}
+        <Timer value={session.timer} onChange={session.setTimer} />
         <button
           type="button"
           className="button button-small"

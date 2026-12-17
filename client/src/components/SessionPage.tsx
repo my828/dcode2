@@ -1,9 +1,10 @@
-import { Suspense, lazy, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import Nav from "./Nav";
 import CodeEditor from "./CodeEditor";
-import { isValidSessionId } from "../session";
+import { isValidSessionId, sessionExists } from "../session";
+import { useSession } from "../sync/useSession";
 
 // Excalidraw is large, so it loads only when a session page opens.
 const Whiteboard = lazy(() => import("./Whiteboard"));
@@ -16,15 +17,60 @@ function clamp(percent: number): number {
   return Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, percent));
 }
 
+type Lookup = "checking" | "found" | "missing" | "offline";
+
 export default function SessionPage() {
   const { sessionId = "" } = useParams();
+  const valid = isValidSessionId(sessionId);
+  const [lookup, setLookup] = useState<Lookup>("checking");
+
+  useEffect(() => {
+    if (!valid) return;
+    let current = true;
+    setLookup("checking");
+    sessionExists(sessionId).then(
+      (found) => current && setLookup(found ? "found" : "missing"),
+      () => current && setLookup("offline"),
+    );
+    return () => {
+      current = false;
+    };
+  }, [sessionId, valid]);
+
+  if (!valid) {
+    return <Navigate to="/" replace />;
+  }
+  if (lookup === "found") {
+    return <Workspace key={sessionId} sessionId={sessionId} />;
+  }
+  return (
+    <main className="start">
+      {lookup === "checking" ? (
+        <p className="start-tagline">Opening session…</p>
+      ) : (
+        <>
+          <h1 className="start-title">
+            {lookup === "missing" ? "Session not found" : "Can't reach DCode"}
+          </h1>
+          <p className="start-tagline">
+            {lookup === "missing"
+              ? "This session doesn't exist, or it expired after 48 hours without use."
+              : "The DCode server isn't responding. Try again in a moment."}
+          </p>
+          <Link to="/" className="button button-primary">
+            Start a new session
+          </Link>
+        </>
+      )}
+    </main>
+  );
+}
+
+function Workspace({ sessionId }: { sessionId: string }) {
+  const session = useSession(sessionId);
   const panes = useRef<HTMLElement>(null);
   const [split, setSplit] = useState(50);
   const [dragging, setDragging] = useState(false);
-
-  if (!isValidSessionId(sessionId)) {
-    return <Navigate to="/" replace />;
-  }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -46,7 +92,7 @@ export default function SessionPage() {
 
   return (
     <div className="session">
-      <Nav sessionId={sessionId} />
+      <Nav sessionId={sessionId} session={session} />
       <main
         ref={panes}
         className={dragging ? "session-panes dragging" : "session-panes"}
@@ -54,9 +100,13 @@ export default function SessionPage() {
       >
         <section className="pane" aria-label="Whiteboard">
           <div className="pane-body">
-            <Suspense fallback={<div className="pane-placeholder">Loading whiteboard…</div>}>
-              <Whiteboard sessionId={sessionId} />
-            </Suspense>
+            {session.generation === 0 ? (
+              <div className="pane-placeholder">Connecting…</div>
+            ) : (
+              <Suspense fallback={<div className="pane-placeholder">Loading whiteboard…</div>}>
+                <Whiteboard key={session.generation} conn={session.conn} />
+              </Suspense>
+            )}
           </div>
         </section>
         <div
@@ -76,7 +126,11 @@ export default function SessionPage() {
         />
         <section className="pane" aria-label="Code">
           <div className="pane-body pane-code">
-            <CodeEditor sessionId={sessionId} />
+            {session.generation === 0 ? (
+              <div className="pane-placeholder">Connecting…</div>
+            ) : (
+              <CodeEditor session={session} />
+            )}
           </div>
         </section>
       </main>

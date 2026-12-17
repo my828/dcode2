@@ -22,7 +22,11 @@ sketching scratch work next to the code.
 
 ```
 client/            React + TypeScript (Vite) front end
-server/sessions/   Session IDs and the session store (Redis, plus an in-memory store for tests)
+client/src/sync/   The WebSocket connection and the code editor's sync
+server/cmd/dcode/  The server program
+server/api/        HTTP API and WebSocket endpoint
+server/room/       Live sessions: relays and merges changes between browsers
+server/sessions/   Session IDs and the session store (Redis, plus an in-memory store)
 ```
 
 ### Sessions
@@ -31,17 +35,23 @@ Each DCode page is a session identified by a random, URL-safe ID that forms the
 shareable link. Session state is stored in Redis under the key `sid:<id>` with
 an expiry (48 hours by default) that can be extended while the page is in use.
 
+### Real-time sync
+
+Each open session page keeps a WebSocket to `/api/sessions/<id>/ws`. The
+server holds a room per open session and sends every change to everyone in it:
+
+- **Code** uses CodeMirror's collab model. The server orders edits, so two
+  people typing at once both keep their changes.
+- **Whiteboard** elements merge by Excalidraw's rule: the higher version of an
+  element wins.
+- **Language and timer** are shared: whoever changes them changes them for
+  everyone.
+
+Running code stays in each browser, so each person sees their own output.
+A room saves to the store two seconds after a change, and when the last
+person leaves.
+
 ## Development
-
-### Client
-
-Requires Node 18+.
-
-```sh
-cd client
-npm install
-npm run dev
-```
 
 ### Server
 
@@ -49,7 +59,38 @@ Requires Go 1.22+.
 
 ```sh
 cd server
+go run ./cmd/dcode     # listens on :8080
 go test ./...
+```
+
+Without `REDIS_ADDR` the server keeps sessions in memory, so they are lost
+when it restarts. Settings, all optional:
+
+| Variable          | Meaning                                                    |
+| ----------------- | ---------------------------------------------------------- |
+| `PORT`            | Port to listen on (default 8080)                           |
+| `REDIS_ADDR`      | Redis address (`localhost:6379`) or `redis://` URL         |
+| `STATIC_DIR`      | Built client to serve, such as `../client/dist`            |
+| `ALLOWED_ORIGINS` | Other hosts whose pages may connect, comma-separated       |
+
+### Client
+
+Requires Node 18+. Start the server first: in development, Vite forwards
+`/api` to it on port 8080.
+
+```sh
+cd client
+npm install
+npm run dev
+```
+
+### Running it as one app
+
+Build the client and let the server serve it:
+
+```sh
+cd client && npm run build
+cd ../server && STATIC_DIR=../client/dist go run ./cmd/dcode
 ```
 
 The Redis store tests run only when `REDIS_ADDR` is set, for example
