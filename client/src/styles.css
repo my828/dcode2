@@ -171,6 +171,15 @@ a:focus-visible {
   gap: 1rem;
 }
 
+.nav-presence {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.nav-offline {
+  color: var(--danger);
+}
+
 /* Timer */
 .timer {
   display: flex;

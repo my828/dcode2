@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { load, save } from "../storage";
 
 // 0 means a stopwatch that counts up; anything else is a countdown, in minutes.
 const PRESETS = [0, 5, 15, 30, 45, 60];
@@ -12,12 +11,18 @@ type TimerState = {
 
 const STOPPED: TimerState = { minutes: 0, elapsedMs: 0, runningSince: null };
 
-function loadState(sessionId: string): TimerState {
-  try {
-    const saved = JSON.parse(load(sessionId, "timer") ?? "null");
-    if (saved && PRESETS.includes(saved.minutes)) return saved;
-  } catch {
-    // Fall through to a fresh timer.
+// The timer's state comes from the server, which accepts any object, so
+// check its shape before using it.
+function parseState(value: unknown): TimerState {
+  const v = value as Partial<TimerState> | null;
+  if (
+    v &&
+    typeof v === "object" &&
+    PRESETS.includes(v.minutes as number) &&
+    typeof v.elapsedMs === "number" &&
+    (v.runningSince === null || typeof v.runningSince === "number")
+  ) {
+    return v as TimerState;
   }
   return STOPPED;
 }
@@ -35,8 +40,16 @@ function format(ms: number): string {
   return h > 0 ? `${h}:${mmss}` : mmss;
 }
 
-export default function Timer({ sessionId }: { sessionId: string }) {
-  const [state, setState] = useState(() => loadState(sessionId));
+// The timer is shared: starting, pausing or resetting it does so for
+// everyone in the session. Times are compared with each browser's clock.
+export default function Timer({
+  value,
+  onChange,
+}: {
+  value: unknown;
+  onChange: (next: TimerState) => void;
+}) {
+  const state = parseState(value);
   const [now, setNow] = useState(Date.now);
 
   const running = state.runningSince !== null;
@@ -47,9 +60,8 @@ export default function Timer({ sessionId }: { sessionId: string }) {
   const shownMs = countdown ? Math.max(0, durationMs - spent) : spent;
 
   function update(next: TimerState) {
-    setState(next);
     setNow(Date.now());
-    save(sessionId, "timer", JSON.stringify(next));
+    onChange(next);
   }
 
   // Tick while running.

@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -16,10 +17,22 @@ var ErrExists = errors.New("session already exists")
 // DefaultTTL is how long a session lives without being extended.
 const DefaultTTL = 48 * time.Hour
 
-// State is what DCode keeps for each session.
+// State is what DCode keeps for each session: its identity and the shared
+// work everyone in the session sees.
 type State struct {
 	ID        ID        `json:"id"`
 	CreatedAt time.Time `json:"createdAt"`
+
+	// Language is the language the code editor shows, such as "python".
+	Language string `json:"language,omitempty"`
+	// Code holds each language's code, keyed by language.
+	Code map[string]string `json:"code,omitempty"`
+	// Board holds the whiteboard's Excalidraw elements as the clients sent
+	// them, deleted ones included, so a deletion can't be undone by a client
+	// that still has an older copy.
+	Board []json.RawMessage `json:"board,omitempty"`
+	// Timer is the shared timer's state as the client defines it.
+	Timer json.RawMessage `json:"timer,omitempty"`
 }
 
 // Store saves session state with an expiry.

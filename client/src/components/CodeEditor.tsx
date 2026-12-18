@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
-import { keymap } from "@codemirror/view";
-import { Prec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
+import { Prec, type Extension } from "@codemirror/state";
 import { python } from "@codemirror/lang-python";
 import { javascript } from "@codemirror/lang-javascript";
-import { load, save } from "../storage";
+import type { Session } from "../sync/useSession";
+import { syncedDoc } from "../sync/collab";
 import { run, TIME_LIMIT_MS } from "../run/runner";
 import OutputPanel, { type OutputLine } from "./OutputPanel";
 
@@ -18,46 +19,49 @@ const LANGUAGES = {
 
 type Language = keyof typeof LANGUAGES;
 
-const STARTER_CODE: Record<Language, string> = {
-  python: `def bubble_sort(nums):
-    for i in range(len(nums)):
-        for j in range(len(nums) - 1 - i):
-            if nums[j] > nums[j + 1]:
-                nums[j], nums[j + 1] = nums[j + 1], nums[j]
-    return nums
-
-print(bubble_sort([5, 2, 9, 1, 7]))
-`,
-  javascript: `function bubbleSort(nums) {
-  for (let i = 0; i < nums.length; i++) {
-    for (let j = 0; j < nums.length - 1 - i; j++) {
-      if (nums[j] > nums[j + 1]) {
-        [nums[j], nums[j + 1]] = [nums[j + 1], nums[j]];
-      }
-    }
-  }
-  return nums;
+function isLanguage(value: string): value is Language {
+  return value in LANGUAGES;
 }
 
-console.log(bubbleSort([5, 2, 9, 1, 7]));
-`,
-};
-
-function isLanguage(value: string | null): value is Language {
-  return value !== null && value in LANGUAGES;
+// The editor for one language, kept in sync with the server. Both languages'
+// editors stay mounted, so each keeps receiving edits while hidden.
+function LanguageEditor({
+  session,
+  language,
+  hidden,
+  runKeymap,
+  onView,
+}: {
+  session: Session;
+  language: Language;
+  hidden: boolean;
+  runKeymap: Extension;
+  onView: (view: EditorView) => void;
+}) {
+  const { conn } = session;
+  // Built once per mount: the editor is remounted for each new server state.
+  const [initialText] = useState(() => conn.init?.docs[language]?.text ?? "");
+  const extensions = useMemo(
+    () => [LANGUAGES[language].extension(), runKeymap, syncedDoc(conn, language)],
+    [conn, language, runKeymap],
+  );
+  return (
+    <CodeMirror
+      className="code-mirror"
+      hidden={hidden}
+      value={initialText}
+      onCreateEditor={onView}
+      extensions={extensions}
+      theme="dark"
+      height="100%"
+      aria-label={`${LANGUAGES[language].label} code`}
+    />
+  );
 }
 
-// Each language keeps its own code, saved under "code:<language>".
-function loadCode(sessionId: string, language: Language): string {
-  return load(sessionId, `code:${language}`) ?? STARTER_CODE[language];
-}
-
-export default function CodeEditor({ sessionId }: { sessionId: string }) {
-  const [language, setLanguage] = useState<Language>(() => {
-    const saved = load(sessionId, "language");
-    return isLanguage(saved) ? saved : "python";
-  });
-  const [code, setCode] = useState(() => loadCode(sessionId, language));
+export default function CodeEditor({ session }: { session: Session }) {
+  const language: Language = isLanguage(session.language) ? session.language : "python";
+  const views = useRef<Partial<Record<Language, EditorView>>>({});
 
   const [output, setOutput] = useState<OutputLine[]>([]);
   const [status, setStatus] = useState("");
@@ -73,6 +77,7 @@ export default function CodeEditor({ sessionId }: { sessionId: string }) {
     setOutput([]);
     setRunning(true);
     setStatus("Running…");
+    const code = views.current[language]?.state.doc.toString() ?? "";
     stopRun.current = run(language, code, {
       onLoading: () => setStatus("Loading Python… (first run only)"),
       onStarted: () => {
@@ -100,30 +105,24 @@ export default function CodeEditor({ sessionId }: { sessionId: string }) {
   const startRunRef = useRef(startRun);
   startRunRef.current = startRun;
 
-  const extensions = useMemo(
-    () => [
-      LANGUAGES[language].extension(),
-      Prec.highest(
-        keymap.of([{ key: "Mod-Enter", run: () => (startRunRef.current(), true) }]),
-      ),
-    ],
-    [language],
+  const runKeymap = useMemo(
+    () =>
+      Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => (startRunRef.current(), true) }])),
+    [],
   );
 
-  // Switching languages shows that language's own code; the code being left
-  // is already saved by changeCode.
+  // The language is shared: switching it switches it for everyone.
   function changeLanguage(next: Language) {
-    setLanguage(next);
-    save(sessionId, "language", next);
-    setCode(loadCode(sessionId, next));
-    setOutput([]);
-    setStatus("");
+    session.setLanguage(next);
   }
 
-  function changeCode(value: string) {
-    setCode(value);
-    save(sessionId, `code:${language}`, value);
-  }
+  // Clear the output when the language changes, here or for someone else.
+  // A hidden editor may have missed size changes, so remeasure it.
+  useEffect(() => {
+    setOutput([]);
+    setStatus("");
+    views.current[language]?.requestMeasure();
+  }, [language]);
 
   return (
     <div className="code-editor">
@@ -163,15 +162,16 @@ export default function CodeEditor({ sessionId }: { sessionId: string }) {
           </button>
         )}
       </div>
-      <CodeMirror
-        className="code-mirror"
-        value={code}
-        onChange={changeCode}
-        extensions={extensions}
-        theme="dark"
-        height="100%"
-        aria-label="Code editor"
-      />
+      {(Object.keys(LANGUAGES) as Language[]).map((lang) => (
+        <LanguageEditor
+          key={`${lang}:${session.generation}`}
+          session={session}
+          language={lang}
+          hidden={lang !== language}
+          runKeymap={runKeymap}
+          onView={(view) => (views.current[lang] = view)}
+        />
+      ))}
       <OutputPanel lines={output} status={status} onClear={() => setOutput([])} />
     </div>
   );

@@ -1,14 +1,23 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { isValidSessionId, newSessionId, sessionPath } from "../session";
+import { createSession, isValidSessionId, sessionPath } from "../session";
 
 export default function StartPage() {
   const navigate = useNavigate();
   const [joinId, setJoinId] = useState("");
   const [error, setError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
 
-  function start() {
-    navigate(sessionPath(newSessionId()));
+  async function start() {
+    setStarting(true);
+    setStartError("");
+    try {
+      navigate(sessionPath(await createSession()));
+    } catch {
+      setStartError("Couldn't reach the DCode server. Try again in a moment.");
+      setStarting(false);
+    }
   }
 
   function join(event: FormEvent) {
@@ -27,9 +36,19 @@ export default function StartPage() {
       <h1 className="start-title">DCode</h1>
       <p className="start-tagline">Code and sketch together, in real time.</p>
 
-      <button type="button" className="button button-primary" onClick={start}>
-        Start a new session
+      <button
+        type="button"
+        className="button button-primary"
+        onClick={start}
+        disabled={starting}
+      >
+        {starting ? "Starting…" : "Start a new session"}
       </button>
+      {startError && (
+        <p className="start-error" role="alert">
+          {startError}
+        </p>
+      )}
 
       <p className="start-or">or</p>
 
